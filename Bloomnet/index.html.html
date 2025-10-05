@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BloomNet AI Demo</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- LeafletJS for Map -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    
+    <!-- Chart.js for Graphs -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+        .leaflet-control-zoom {
+            display: none;
+        }
+        #trend-chart {
+            max-height: 150px;
+        }
+        /* Custom scrollbar for a better look */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #1f2937; /* gray-800 */
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #4b5563; /* gray-600 */
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #6b7280; /* gray-500 */
+        }
+        .bg-glass {
+            background-color: rgba(17, 24, 39, 0.75);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .highlight-outline {
+            stroke: #22d3ee; /* cyan-400 */
+            stroke-width: 2.5;
+            stroke-opacity: 1;
+            fill-opacity: 0.1;
+            fill-color: #22d3ee;
+            filter: url(#glow);
+        }
+        /* Popup Customization */
+        .leaflet-popup-content-wrapper {
+            background-color: #1f2937; /* gray-800 */
+            color: #d1d5db; /* gray-300 */
+            border-radius: 8px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        .leaflet-popup-content {
+            margin: 13px 19px;
+            line-height: 1.4;
+        }
+        .leaflet-popup-tip {
+            background: #1f2937;
+        }
+        .leaflet-popup-close-button {
+            color: #d1d5db !important;
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-200 flex flex-col md:flex-row h-screen overflow-hidden">
+    
+    <svg width="0" height="0">
+        <defs>
+          <filter id="glow">
+            <feGaussianBlur stdDeviation="3.5" result="coloredBlur"/>
+            <feMerge>
+              <feMergeNode in="coloredBlur"/>
+              <feMergeNode in="SourceGraphic"/>
+            </feMerge>
+          </filter>
+        </defs>
+    </svg>
+
+    <!-- Left Panel: Controls & Insights -->
+    <div class="w-full md:w-1/3 lg:w-1/4 h-1/2 md:h-full bg-gradient-to-br from-gray-900 to-gray-800 p-4 overflow-y-auto shadow-2xl z-20">
+        <div class="flex items-center mb-6">
+            <svg class="w-10 h-10 text-cyan-400 mr-3" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M11.48 3.499a.562.562 0 011.04 0l2.125 5.111a.563.563 0 00.475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 00-.182.557l1.285 5.385a.562.562 0 01-.84.61l-4.725-3.14a.563.563 0 00-.586 0L6.982 20.54a.562.562 0 01-.84-.61l1.285-5.386a.562.562 0 00-.182-.557l-4.204-3.602a.563.563 0 01.321-.988l5.518-.442a.563.563 0 00.475-.345L11.48 3.5z" />
+            </svg>
+            <div>
+                <h1 class="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-teal-300 to-cyan-400">BloomNet</h1>
+                <p class="text-sm text-gray-400">AI-Powered Bloom Monitoring</p>
+            </div>
+        </div>
+
+        <!-- Location Search -->
+        <div class="mb-4">
+            <label for="location-search" class="block text-sm font-medium text-gray-400 mb-1">Search Location</label>
+            <div class="flex">
+                <input type="text" id="location-search" class="w-full bg-gray-700 border border-gray-600 rounded-l-md px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-cyan-500" placeholder="e.g., Tuscany, Serengeti, Ganges">
+                <button id="search-btn" class="bg-gradient-to-r from-teal-500 to-cyan-600 hover:from-teal-600 hover:to-cyan-700 text-white font-bold py-2 px-4 rounded-r-md transition-all duration-300 transform hover:scale-105">Go</button>
+            </div>
+            <p id="error-msg" class="text-red-400 text-xs mt-1 hidden">Location not found. Try 'Kochi', 'Tuscany', 'Serengeti', etc.</p>
+        </div>
+        
+        <!-- Date Selector -->
+        <div class="mb-6">
+            <label for="date-slider" class="block text-sm font-medium text-gray-400 mb-1">Observation Date</label>
+            <input type="date" id="date-input" class="w-full bg-gray-700 border border-gray-600 rounded-md px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-cyan-500" value="2025-10-04">
+        </div>
+
+        <!-- Data Layers -->
+        <div class="mb-6">
+            <h3 class="text-md font-semibold text-white mb-2">Data Layers</h3>
+            <div class="space-y-2">
+                <label class="flex items-center">
+                    <input type="checkbox" id="bloom-layer-toggle" class="form-checkbox h-5 w-5 bg-gray-700 border-gray-600 text-cyan-500 rounded focus:ring-cyan-500" checked>
+                    <span class="ml-3 text-gray-300">AI Bloom Detection</span>
+                </label>
+                <label class="flex items-center">
+                    <input type="checkbox" id="temp-layer-toggle" class="form-checkbox h-5 w-5 bg-gray-700 border-gray-600 text-cyan-500 rounded focus:ring-cyan-500">
+                    <span class="ml-3 text-gray-300">Land Surface Temp.</span>
+                </label>
+                <label class="flex items-center">
+                    <input type="checkbox" id="ndvi-layer-toggle" class="form-checkbox h-5 w-5 bg-gray-700 border-gray-600 text-cyan-500 rounded focus:ring-cyan-500">
+                    <span class="ml-3 text-gray-300">Vegetation Index (NDVI)</span>
+                </label>
+            </div>
+        </div>
+
+        <!-- AI Insights -->
+        <div id="ai-insights" class="bg-glass p-4 rounded-lg">
+            <h2 class="text-lg font-bold bg-clip-text text-transparent bg-gradient-to-r from-teal-300 to-cyan-400 mb-3">AI Analysis & Insights</h2>
+            
+            <div id="loading-spinner" class="hidden flex justify-center items-center h-48">
+                <svg class="animate-spin h-8 w-8 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+            </div>
+            
+            <div id="insights-content" class="transition-opacity duration-500 ease-in-out">
+                <!-- Status -->
+                <div class="mb-4">
+                    <p class="text-sm text-gray-400">Bloom Status</p>
+                    <p id="status-text" class="text-xl font-semibold text-green-400">Moderate Bloom Detected</p>
+                </div>
+                
+                <!-- Species -->
+                <div class="mb-4">
+                    <p class="text-sm text-gray-400">Probable Dominant Species</p>
+                    <p id="species-text" class="text-lg font-medium text-white">Cassia fistula</p>
+                    <p id="confidence-text" class="text-xs text-gray-500">78% Confidence</p>
+                </div>
+                
+                <!-- Trend Analysis -->
+                <div class="mb-4">
+                    <p class="text-sm text-gray-400 mb-1">Phenological Trend (Peak Bloom Day of Year)</p>
+                    <canvas id="trend-chart"></canvas>
+                </div>
+
+                <!-- Forecast -->
+                <div class="mb-4">
+                    <p class="text-sm text-gray-400">Bloom Forecast (Next 14 Days)</p>
+                    <p id="forecast-text" class="font-medium text-white">Favorable conditions. Peak bloom expected in 10-14 days.</p>
+                </div>
+
+                <!-- Vegetation Analysis -->
+                <div class="mb-4 border-t border-gray-700/50 pt-4">
+                    <p class="text-sm font-semibold text-gray-300">Vegetation Analysis</p>
+                    <div class="mt-2">
+                        <p class="text-xs text-gray-500 mb-1">Typical Vegetation in Area</p>
+                        <ul id="vegetation-list" class="list-disc list-inside text-sm text-white space-y-1">
+                        </ul>
+                    </div>
+                    <div class="mt-3">
+                        <p class="text-xs text-gray-500 mb-1">Growth Prediction</p>
+                        <p id="growth-prediction-text" class="text-sm text-white"></p>
+                    </div>
+                </div>
+
+                <!-- Soil & Moisture Analysis -->
+                <div class="border-t border-gray-700/50 pt-4">
+                    <p class="text-sm font-semibold text-gray-300">Soil & Moisture Analysis</p>
+                    <div class="mt-2">
+                        <p class="text-xs text-gray-500 mb-1">Dominant Soil Type</p>
+                        <p id="soil-type-text" class="text-sm text-white"></p>
+                    </div>
+                    <div class="mt-3">
+                        <p class="text-xs text-gray-500 mb-1">Average Soil Moisture</p>
+                        <p id="soil-moisture-text" class="text-sm text-white"></p>
+                    </div>
+                </div>
+            </div>
+
+             <!-- Gemini AI Summary Section -->
+            <div class="mt-6 border-t border-gray-700/50 pt-4">
+                 <button id="gemini-summary-btn" class="w-full bg-gradient-to-r from-purple-500 to-indigo-600 hover:from-purple-600 hover:to-indigo-700 text-white font-bold py-2 px-4 rounded-md transition-all duration-300 transform hover:scale-105 flex items-center justify-center">
+                    <span class="mr-2">✨</span> Generate Ecological Summary
+                </button>
+                <div id="gemini-summary-container" class="hidden mt-4 bg-gray-900/50 p-3 rounded-lg">
+                    <h4 class="text-md font-semibold text-indigo-300 mb-2">Ecological Summary</h4>
+                    <div id="gemini-loading" class="flex items-center text-sm text-gray-400">
+                        <svg class="animate-spin h-5 w-5 mr-3 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                        Generating insights with Gemini...
+                    </div>
+                    <p id="gemini-summary-text" class="text-sm text-gray-300 leading-relaxed"></p>
+                </div>
+            </div>
+        </div>
+         <footer class="mt-6 text-center text-xs text-gray-500">
+            <p>Powered by NASA Earth Observation Data. Gemini summaries for demo purposes.</p>
+        </footer>
+    </div>
+
+    <!-- Right Panel: Map -->
+    <div id="map" class="flex-grow h-1/2 md:h-full z-10"></div>
+
+    <script>
+        // --- DATA MOCKUP ---
+        let current_location_key = 'kochi'; // Global state for current location
+        const locationData = {
+            // India Locations
+            "kochi": {
+                lat: 9.9312, lon: 76.2673, zoom: 11,
+                insights: {
+                    name: "Kochi, India", status: "Moderate Bloom Detected", statusColor: "text-yellow-400", species: "Mixed Tropical Flora", confidence: "78% Confidence",
+                    forecast: "Post-monsoon bloom intensifying. Peak expected in 10-14 days.",
+                    trendData: { labels: ['2015', '2017', '2019', '2021', '2023', '2025 (est)'], data: [280, 282, 281, 283, 282, 284] },
+                    vegetation: {
+                        typical: ['Coconut Palm', 'Jackfruit Tree', 'Mango Tree', 'Rubber Tree'],
+                        prediction: 'Favorable post-monsoon conditions suggest robust foliage growth and early flowering for Mango and Jackfruit.'
+                    },
+                    soil: { type: 'Alluvial & Laterite Soils', moisture: 'High (75%)' },
+                    geoJson: { "type": "Polygon", "coordinates": [[ [76.2, 9.9], [76.3, 9.9], [76.3, 10.0], [76.2, 10.0], [76.2, 9.9] ]]}
+                },
+                layers: { bloom: 'https://placehold.co/1000x800/ffff00/ffff00?text=+', temp: 'https://placehold.co/1000x800/ff8800/ff8800?text=+', ndvi: 'https://placehold.co/1000x800/00ff00/00ff00?text=+' }
+            },
+            "srinagar": {
+                lat: 34.0837, lon: 74.7973, zoom: 11,
+                insights: {
+                    name: "Srinagar, India", status: "Post-Bloom (Apple Orchards)", statusColor: "text-blue-400", species: "Apple (Malus domestica), Saffron", confidence: "90% Confidence",
+                    forecast: "Apple harvest concluding. Saffron bloom expected late autumn (Nov).",
+                    trendData: { labels: ['2015', '2017', '2019', '2021', '2023', '2025 (est)'], data: [110, 108, 112, 107, 109, 106] },
+                    vegetation: {
+                        typical: ['Apple Trees', 'Saffron Crocus', 'Chinar Trees', 'Pine'],
+                        prediction: 'Sufficient chilling hours recorded for next season\'s apple buds. Saffron fields are being prepared.'
+                    },
+                    soil: { type: 'Alluvial, Loamy Silt (Karewas)', moisture: 'Moderate (50%)' },
+                    geoJson: { "type": "Polygon", "coordinates": [[ [74.7, 34.0], [74.9, 34.0], [74.9, 34.2], [74.7, 34.2], [74.7, 34.0] ]]}
+                },
+                layers: { bloom: 'https://placehold.co/1000x800/f0e68c/f0e68c?text=+', temp: 'https://placehold.co/1000x800/add8e6/add8e6?text=+', ndvi: 'https://placehold.co/1000x800/90ee90/90ee90?text=+' }
+            },
+            "munnar": {
+                lat: 10.0889, lon: 77.0595, zoom: 12,
+                insights: {
+                    name: "Munnar, India", status: "Tea Plantation Flush", statusColor: "text-emerald-500", species: "Tea (Camellia sinensis), Neelakurinji (Periodic)", confidence: "95% Confidence",
+                    forecast: "Vigorous tea leaf growth. The next Neelakurinji mass bloom is several years away.",
+                    trendData: { labels: ['2015', '2017', '2019', '2021', '2023', '2025 (est)'], data: [190, 192, 191, 193, 192, 194] },
+                    vegetation: {
+                        typical: ['Tea Bushes', 'Eucalyptus', 'Neelakurinji', 'Cardamom'],
+                        prediction: 'Tea estates are in a heavy plucking phase. Monitoring for the next rare Neelakurinji bloom cycle is ongoing.'
+                    },
+                    soil: { type: 'Laterite, Acidic', moisture: 'High (80%)' },
+                     geoJson: { "type": "Polygon", "coordinates": [[ [77.0, 10.05], [77.1, 10.05], [77.1, 10.15], [77.0, 10.15], [77.0, 10.05] ]]}
+                },
+                layers: { bloom: 'https://placehold.co/1000x800/228b22/228b22?text=+', temp: 'https://placehold.co/1000x800/a0d6b4/a0d6b4?text=+', ndvi: 'https://placehold.co/1000x800/006400/006400?text=+' }
+            },
+            "valleyofflowers": {
+                lat: 30.7275, lon: 79.5938, zoom: 13,
+                insights: {
+                    name: "Valley of Flowers, India", status: "Peak Alpine Bloom", statusColor: "text-sky-400", species: "Himalayan Blue Poppy, Brahma Kamal", confidence: "85% Confidence",
+                    forecast: "Monsoon-driven bloom is at its peak. This is the ideal viewing window.",
+                    trendData: { labels: ['2015', '2017', '2019', '2021', '2023', '2025 (est)'], data: [210, 212, 209, 213, 211, 214] },
+                    vegetation: {
+                        typical: ['Blue Poppy', 'Brahma Kamal', 'Rhododendron', 'Birch'],
+                        prediction: 'The short alpine window is fully active. Early snowfall could curtail the season abruptly.'
+                    },
+                    soil: { type: 'Rocky, Morainic', moisture: 'High (85%)' },
+                    geoJson: { "type": "Polygon", "coordinates": [[ [79.55, 30.7], [79.65, 30.7], [79.65, 30.75], [79.55, 30.75], [79.55, 30.7] ]]}
+                },
+                layers: { bloom: 'https://placehold.co/1000x800/87ceeb/87ceeb?text=+', temp: 'https://placehold.co/1000x800/d3d3d3/d3d3d3?text=+', ndvi: 'https://placehold.co/1000x800/5f9ea0/5f9ea0?text=+' }
+            },
+            "sundarbans": {
+                lat: 21.9497, lon: 89.1833, zoom: 10,
+                insights: {
+                    name: "Sundarbans, India/Bangladesh", status: "Mangrove Flowering", statusColor: "text-lime-400", species: "Sundari Tree (Heritiera fomes)", confidence: "80% Confidence",
+                    forecast: "Mangrove flowering continues, a crucial event for wild honey production.",
+                    trendData: { labels: ['2015', '2017', '2019', '2021', '2023', '2025 (est)'], data: [130, 133, 131, 134, 132, 135] },
+                    vegetation: {
+                        typical: ['Sundari Tree', 'Gewa', 'Goran', 'Mangrove Palm'],
+                        prediction: 'Salinity levels are stable, supporting a healthy bloom cycle and associated ecosystem services.'
+                    },
+                    soil: { type: 'Saline Alluvial Clay', moisture: 'Saturated (95%)' },
+                    geoJson: { "type": "Polygon", "coordinates": [[ [88.5, 21.5], [89.5, 21.5], [89.5, 22.5], [88.5, 22.5], [88.5, 21.5] ]]}
+                },
+                layers: { bloom: 'https://placehold.co/1000x800/adff2f/adff2f?text=+', temp: 'https://placehold.co/1000x800/ffcc99/ffcc99?text=+', ndvi: 'https://placehold.co/1000x800/228b22/228b22?text=+' }
+            },
+            "gangesplain": {
+                lat: 26.8467, lon: 80.9462, zoom: 9, // Near Lucknow
+                insights: {
+                    name: "Ganges Plain, India", status: "Winter Crop Bloom", statusColor: "text-yellow-300", species: "Mustard (Brassica juncea)", confidence: "96% Confidence",
+                    forecast: "Peak mustard flower bloom ongoing. Critical time for pollinators and pest monitoring.",
+                    trendData: { labels: ['2015', '2017', '2019', '2021', '2023', '2025 (est)'], data: [35, 33, 36, 32, 34, 31] },
+                    vegetation: { typical: ['Mustard', 'Wheat', 'Sugarcane', 'Mango Orchards'], prediction: 'A strong mustard bloom indicates a good potential yield for oils. Wheat is in vegetative stage.' },
+                    soil: { type: 'Indo-Gangetic Alluvium', moisture: 'Optimal (68%)' },
+                    geoJson: { "type": "Polygon", "coordinates": [[ [80.5, 26.5], [81.5, 26.5], [81.5, 27.2], [80.5, 27.2], [80.5, 26.5] ]]}
+                },
+                layers: { bloom: 'https://placehold.co/1000x800/ffdb58/ffdb58?text=+', temp: 'https://placehold.co/1000x800/f0e68c/f0e68c?text=+', ndvi: 'https://placehold.co/1000x800/9acd32/9acd32?text=+' }
+            },
+            // International Locations
+            "tuscany": {
+                lat: 43.7711, lon: 11.2536, zoom: 9,
+                insights: {
+                    name: "Tuscany, Italy", status: "Vineyard & Olive Grove Bloom", statusColor: "text-lime-600", species: "Grapevine (Vitis vinifera), Olive (Olea europaea)", confidence: "85% Confidence",
+                    forecast: "Grape flowering is complete; fruit set is beginning. Olive bloom is peaking.",
+                    trendData: { labels: ['2015', '2017', '2019', '2021', '2023', '2025 (est)'], data: [130, 128, 131, 127, 129, 126] },
+                    vegetation: { typical: ['Grapevines', 'Olive Trees', 'Cypress', 'Sunflowers'], prediction: 'Favorable spring conditions suggest a high-quality grape harvest. Olive pollination looks strong.' },
+                    soil: { type: 'Clay-Limestone (Galestro)', moisture: 'Moderate (45%)' },
+                    geoJson: { "type": "Polygon", "coordinates": [[ [10.8, 43.2], [11.8, 43.2], [11.8, 44.2], [10.8, 44.2], [10.8, 43.2] ]]}
+                },
+                layers: { bloom: 'https://placehold.co/1000x800/e0f0e0/e0f0e0?text=+', temp: 'https://placehold.co/1000x800/ffd700/ffd700?text=+', ndvi: 'https://placehold.co/1000x800/6b8e23/6b8e23?text=+' }
+            },
+            "andalusia": {
+                lat: 37.3886, lon: -5.9823, zoom: 8,
+                insights: {
+                    name: "Andalusia, Spain", status: "Intense Agricultural Bloom", statusColor: "text-yellow-400", species: "Sunflower (Helianthus annuus)", confidence: "94% Confidence",
+                    forecast: "Sunflower fields are at peak bloom. Will track solar position for the next 2 weeks.",
+                    trendData: { labels: ['2015', '2017', '2019', '2021', '2023', '2025 (est)'], data: [180, 185, 182, 186, 183, 187] },
+                    vegetation: { typical: ['Sunflower', 'Olive Trees', 'Wheat', 'Cork Oak'], prediction: 'Intense sun and heat are accelerating sunflower development. Water management is critical.' },
+                    soil: { type: 'Calcareous, fertile loams', moisture: 'Low but irrigated (30%)' },
+                    geoJson: { "type": "Polygon", "coordinates": [[ [-7.5, 36.8], [-4.5, 36.8], [-4.5, 38.0], [-7.5, 38.0], [-7.5, 36.8] ]]}
+                },
+                layers: { bloom: 'https://placehold.co/1000x800/ffc300/ffc300?text=+', temp: 'https://placehold.co/1000x800/ff5733/ff5733?text=+', ndvi: 'https://placehold.co/1000x800/c7cc00/c7cc00?text=+' }
+            },
+            "provence": {
+                lat: 43.9352, lon: 5.2443, zoom: 10,
+                insights: {
+                    name: "Provence, France", status: "Peak Lavender Bloom", statusColor: "text-violet-500", species: "Lavender (Lavandula angustifolia)", confidence: "97% Confidence",
+                    forecast: "Harvesting will begin in 1-2 weeks. Bloom is at maximum aromatic intensity.",
+                    trendData: { labels: ['2015', '2017', '2019', '2021', '2023', '2025 (est)'], data: [195, 193, 196, 192, 194, 191] },
+                    vegetation: { typical: ['Lavender', 'Grapevines', 'Thyme', 'Rosemary'], prediction: 'Dry, sunny conditions have produced a high-quality lavender bloom, ideal for essential oil production.' },
+                    soil: { type: 'Rocky, Limestone', moisture: 'Very Low (18%)' },
+                    geoJson: { "type": "Polygon", "coordinates": [[ [4.8, 43.7], [5.8, 43.7], [5.8, 44.2], [4.8, 44.2], [4.8, 43.7] ]]}
+                },
+                layers: { bloom: 'https://placehold.co/1000x800/8a2be2/8a2be2?text=+', temp: 'https://placehold.co/1000x800/ffc107/ffc107?text=+', ndvi: 'https://placehold.co/1000x800/a8a878/a8a878?text=+' }
+            },
+            "serengeti": {
+                lat: -2.3333, lon: 34.8333, zoom: 8,
+                insights: {
+                    name: "Serengeti, Tanzania", status: "Grassland Flowering", statusColor: "text-amber-600", species: "Red Oat Grass, Acacia", confidence: "75% Confidence",
+                    forecast: "Post-rainy season flowering is providing crucial food for migrating herbivores.",
+                    trendData: { labels: ['2015', '2017', '2019', '2021', '2023', '2025 (est)'], data: [140, 145, 142, 147, 143, 148] },
+                    vegetation: { typical: ['Red Oat Grass', 'Acacia Trees', 'Sausage Tree', 'Wildflowers'], prediction: 'The great migration is closely following the patterns of vegetation green-up and flowering.' },
+                    soil: { type: 'Volcanic Ash Soils', moisture: 'Low (25%)' },
+                    geoJson: { "type": "Polygon", "coordinates": [[ [34, -3], [35.5, -3], [35.5, -1.5], [34, -1.5], [34, -3] ]]}
+                },
+                layers: { bloom: 'https://placehold.co/1000x800/daa520/daa520?text=+', temp: 'https://placehold.co/1000x800/ff8c00/ff8c00?text=+', ndvi: 'https://placehold.co/1000x800/cd853f/cd853f?text=+' }
+            },
+            "newengland": {
+                lat: 44.0, lon: -71.5, zoom: 7,
+                insights: {
+                    name: "New England, USA", status: "Autumn Foliage Peak", statusColor: "text-red-500", species: "Maple, Oak, Birch", confidence: "98% Phenological Event",
+                    forecast: "Peak color will last 7-10 days. Cooler nights are intensifying the colors.",
+                    trendData: { labels: ['2015', '2017', '2019', '2021', '2023', '2025 (est)'], data: [278, 275, 279, 274, 276, 273] },
+                    vegetation: { typical: ['Sugar Maple', 'Red Oak', 'Birch', 'Eastern White Pine'], prediction: 'A wet summer followed by sunny autumn days has created conditions for a vibrant foliage season.' },
+                    soil: { type: 'Spodosols (Acidic Forest)', moisture: 'Moderate (55%)' },
+                    geoJson: { "type": "Polygon", "coordinates": [[ [-73.5, 41.5], [-70, 41.5], [-70, 45.0], [-73.5, 45.0], [-73.5, 41.5] ]]}
+                },
+                layers: { bloom: 'https://placehold.co/1000x800/dc2626/dc2626?text=+', temp: 'https://placehold.co/1000x800/fbbf24/fbbf24?text=+', ndvi: 'https://placehold.co/1000x800/4d7c0f/4d7c0f?text=+' }
+            },
+            "colombia": {
+                lat: 4.5709, lon: -74.2973, zoom: 7,
+                insights: {
+                    name: "Coffee Region, Colombia", status: "Coffee Plantation Flowering", statusColor: "text-white", species: "Coffee (Coffea arabica)", confidence: "93% Confidence",
+                    forecast: "Main flowering event has passed; secondary, smaller blooms are occurring.",
+                    trendData: { labels: ['2015', '2017', '2019', '2021', '2023', '2025 (est)'], data: [120, 125, 122, 126, 123, 127] },
+                    vegetation: { typical: ['Coffee', 'Banana', 'Wax Palm', 'Orchids'], prediction: 'Consistent rainfall and stable temperatures in the coffee axis are supporting healthy cherry development.' },
+                    soil: { type: 'Andosols (Volcanic)', moisture: 'High (78%)' },
+                    geoJson: { "type": "Polygon", "coordinates": [[ [-76, 4], [-74, 4], [-74, 5.5], [-76, 5.5], [-76, 4] ]]}
+                },
+                layers: { bloom: 'https://placehold.co/1000x800/f8fafc/f8fafc?text=+', temp: 'https://placehold.co/1000x800/f59e0b/f59e0b?text=+', ndvi: 'https://placehold.co/1000x800/166534/166534?text=+' }
+            },
+            "iceland": {
+                lat: 64.9631, lon: -19.0208, zoom: 6,
+                insights: {
+                    name: "Iceland", status: "Arctic Lupine Bloom", statusColor: "text-indigo-400", species: "Nootka Lupin (Lupinus nootkatensis)", confidence: "89% Confidence",
+                    forecast: "Lupine is at peak bloom across lowland areas, a visually dominant but invasive species.",
+                    trendData: { labels: ['2015', '2017', '2019', '2021', '2023', '2025 (est)'], data: [185, 183, 186, 182, 184, 181] },
+                    vegetation: { typical: ['Nootka Lupin', 'Mosses', 'Arctic Thyme', 'Dwarf Birch'], prediction: 'The spread of invasive lupine is altering soil composition, which is being monitored for its long-term impact on native flora.' },
+                    soil: { type: 'Andosols, thin volcanic soil', moisture: 'Moderate (60%)' },
+                    geoJson: { "type": "Polygon", "coordinates": [[ [-24, 63.5], [-14, 63.5], [-14, 66.5], [-24, 66.5], [-24, 63.5] ]]}
+                },
+                layers: { bloom: 'https://placehold.co/1000x800/818cf8/818cf8?text=+', temp: 'https://placehold.co/1000x800/bae6fd/bae6fd?text=+', ndvi: 'https://placehold.co/1000x800/a3e635/a3e635?text=+' }
+            },
+            "california": {
+                lat: 36.7783, lon: -119.4179, zoom: 6,
+                insights: {
+                    name: "California, USA", status: "Intense Bloom Detected", statusColor: "text-red-400", species: "Almond (Prunus dulcis)", confidence: "92% Confidence",
+                    forecast: "Peak bloom conditions for next 7 days. High pollen advisory.",
+                    trendData: { labels: ['2015', '2017', '2019', '2021', '2023', '2025 (est)'], data: [58, 55, 56, 52, 53, 50] },
+                    vegetation: {
+                        typical: ['Almond Tree', 'Grapevines', 'California Poppy', 'Oak Tree'],
+                        prediction: 'Almonds show good bud development, but grapevines may see a delayed growth cycle if winter rains are below average.'
+                    },
+                    soil: { type: 'San Joaquin Loam', moisture: 'Low (22%)' },
+                    geoJson: { "type": "Polygon", "coordinates": [[ [-124, 32.5], [-114, 32.5], [-117, 42], [-124, 42], [-124, 32.5] ]]}
+                },
+                layers: { bloom: 'https://placehold.co/1000x800/ff69b4/ff69b4?text=+', temp: 'https://placehold.co/1000x800/ff6600/ff6600?text=+', ndvi: 'https://placehold.co/1000x800/33cc33/33cc33?text=+' }
+            },
+            "netherlands": {
+                lat: 52.2921, lon: 4.5501, zoom: 8,
+                insights: {
+                    name: "Netherlands", status: "Peak Bloom Underway", statusColor: "text-green-400", species: "Tulip (Tulipa gesneriana)", confidence: "95% Confidence",
+                    forecast: "Bloom will persist for 5-8 more days. Ideal viewing conditions.",
+                    trendData: { labels: ['2015', '2017', '2019', '2021', '2023', '2025 (est)'], data: [105, 102, 106, 101, 100, 103] },
+                    vegetation: {
+                        typical: ['Tulip', 'Daffodil', 'Hyacinth', 'Grasslands'],
+                        prediction: 'Chilling requirements for bulbs have been met. Expect a strong and synchronized emergence for spring flowers.'
+                    },
+                    soil: { type: 'Polder Clay & Peat', moisture: 'Optimal (65%)' },
+                    geoJson: { "type": "Polygon", "coordinates": [[ [3.5, 51.0], [7.2, 51.0], [7.2, 53.5], [3.5, 53.5], [3.5, 51.0] ]]}
+                },
+                layers: { bloom: 'https://placehold.co/1000x800/ff0000/ff0000?text=+', temp: 'https://placehold.co/1000x800/ffaa00/ffaa00?text=+', ndvi: 'https://placehold.co/1000x800/00dd00/00dd00?text=+' }
+            },
+            "kyoto": {
+                lat: 35.0116, lon: 135.7681, zoom: 12,
+                insights: {
+                    name: "Kyoto, Japan", status: "Pre-Peak Bloom", statusColor: "text-pink-400", species: "Cherry Blossom (Sakura)", confidence: "88% Confidence",
+                    forecast: "Peak bloom predicted in 3-5 days, dependent on upcoming temperatures.",
+                    trendData: { labels: ['2015', '2017', '2019', '2021', '2023', '2025 (est)'], data: [93, 91, 90, 88, 89, 87] },
+                    vegetation: {
+                        typical: ['Cherry (Sakura)', 'Japanese Maple', 'Bamboo', 'Ginkgo'],
+                        prediction: 'Sakura trees are at peak bud swell. Maple trees are beginning to show new leaf growth.'
+                    },
+                    soil: { type: 'Brown Forest Soil', moisture: 'Moderate (55%)' },
+                    geoJson: { "type": "Polygon", "coordinates": [[ [135.7, 34.95], [135.8, 34.95], [135.8, 35.05], [135.7, 35.05], [135.7, 34.95] ]]}
+                },
+                layers: { bloom: 'https://placehold.co/1000x800/ffc0cb/ffc0cb?text=+', temp: 'https://placehold.co/1000x800/ffb366/ffb366?text=+', ndvi: 'https://placehold.co/1000x800/66cc66/66cc66?text=+' }
+            },
+            "southafrica": {
+                lat: -33.9249, lon: 18.4241, zoom: 8,
+                insights: {
+                    name: "Western Cape, South Africa", status: "Widespread Wildflower Bloom", statusColor: "text-purple-400", species: "Fynbos Shrubland", confidence: "85% Confidence",
+                    forecast: "Favorable conditions for continued blooming, especially at higher elevations.",
+                    trendData: { labels: ['2015', '2017', '2019', '2021', '2023', '2025 (est)'], data: [240, 245, 242, 246, 244, 247] },
+                    vegetation: {
+                        typical: ['Protea', 'Erica', 'Restios', 'Vineyards'],
+                        prediction: 'Fynbos biome showing high resilience. Vineyard growth is tracking slightly ahead of schedule due to a warmer winter.'
+                    },
+                    soil: { type: 'Sandstone-derived Soils', moisture: 'Low to Moderate (35%)' },
+                    geoJson: { "type": "Polygon", "coordinates": [[ [18, -34.8], [20, -34.8], [20, -32.8], [18, -32.8], [18, -34.8] ]]}
+                },
+                layers: { bloom: 'https://placehold.co/1000x800/800080/800080?text=+', temp: 'https://placehold.co/1000x800/ff9933/ff9933?text=+', ndvi: 'https://placehold.co/1000x800/99cc33/99cc33?text=+' }
+            },
+            "brazil": {
+                lat: -3.4653, lon: -62.2159, zoom: 6,
+                insights: {
+                    name: "Amazon Rainforest, Brazil", status: "Continuous Canopy Bloom", statusColor: "text-green-400", species: "Diverse Rainforest Canopy", confidence: "70% Confidence",
+                    forecast: "Localized, asynchronous blooming events typical of rainforests will continue. No large-scale event detected.",
+                    trendData: { labels: ['2015', '2017', '2019', '2021', '2023', '2025 (est)'], data: [180, 182, 181, 183, 182, 184] },
+                    vegetation: {
+                        typical: ['Kapok Tree', 'Brazil Nut Tree', 'Orchids', 'Bromeliads'],
+                        prediction: 'High moisture levels support continuous, non-seasonal growth. Deforestation risk remains a key factor for overall health.'
+                    },
+                    soil: { type: 'Latosols (Lateritic)', moisture: 'Very High (90%)' },
+                    geoJson: { "type": "Polygon", "coordinates": [[ [-65, -5], [-60, -5], [-60, 0], [-65, 0], [-65, -5] ]]}
+                },
+                layers: { bloom: 'https://placehold.co/1000x800/339933/339933?text=+', temp: 'https://placehold.co/1000x800/ff6600/ff6600?text=+', ndvi: 'https://placehold.co/1000x800/009900/009900?text=+' }
+            },
+            "australia": {
+                lat: -31.9523, lon: 115.8613, zoom: 8, // Perth
+                insights: {
+                    name: "Western Australia", status: "Seasonal Wildflower Bloom", statusColor: "text-yellow-400", species: "Banksia & Kangaroo Paw", confidence: "82% Confidence",
+                    forecast: "Bloom is peaking. Dry conditions may shorten the duration.",
+                    trendData: { labels: ['2015', '2017', '2019', '2021', '2023', '2025 (est)'], data: [250, 255, 253, 256, 254, 257] },
+                    vegetation: { typical: ['Eucalyptus', 'Banksia', 'Kangaroo Paw', 'Grass Trees'], prediction: 'Native species are well-adapted to dry conditions, but prolonged drought could impact next season\'s bloom intensity.' },
+                    soil: { type: 'Sandy Soils (Swan Coastal Plain)', moisture: 'Very Low (15%)' },
+                    geoJson: { "type": "Polygon", "coordinates": [[ [115, -34], [117, -34], [117, -31], [115, -31], [115, -34] ]]}
+                },
+                layers: { bloom: 'https://placehold.co/1000x800/ffd700/ffd700?text=+', temp: 'https://placehold.co/1000x800/ff4500/ff4500?text=+', ndvi: 'https://placehold.co/1000x800/b8860b/b8860b?text=+' }
+            },
+            "egypt": {
+                lat: 30.8206, lon: 31.0900, zoom: 9, // Nile Delta
+                insights: {
+                    name: "Nile Delta, Egypt", status: "Agricultural Bloom (Cotton)", statusColor: "text-blue-300", species: "Cotton (Gossypium barbadense)", confidence: "94% Confidence",
+                    forecast: "Boll development phase is beginning. Optimal irrigation is critical.",
+                    trendData: { labels: ['2015', '2017', '2019', '2021', '2023', '2025 (est)'], data: [150, 148, 151, 147, 149, 146] },
+                    vegetation: { typical: ['Cotton', 'Rice', 'Date Palm', 'Citrus'], prediction: 'Intensive irrigation supports strong crop growth. Salinity is a rising concern for soil health.' },
+                    soil: { type: 'Nile Alluvial Deposits', moisture: 'Artificially High (85%)' },
+                    geoJson: { "type": "Polygon", "coordinates": [[ [30.5, 30.5], [31.5, 30.5], [31.5, 31.5], [30.5, 31.5], [30.5, 30.5] ]]}
+                },
+                layers: { bloom: 'https://placehold.co/1000x800/f0f8ff/f0f8ff?text=+', temp: 'https://placehold.co/1000x800/ff8c00/ff8c00?text=+', ndvi: 'https://placehold.co/1000x800/32cd32/32cd32?text=+' }
+            },
+            "argentina": {
+                lat: -34.6037, lon: -58.3816, zoom: 7, // Pampas near BA
+                insights: {
+                    name: "The Pampas, Argentina", status: "Pasture & Crop Bloom", statusColor: "text-green-300", species: "Soybean & Sunflower", confidence: "89% Confidence",
+                    forecast: "Sunflower blooming is imminent. Soybeans are in vegetative stage.",
+                    trendData: { labels: ['2015', '2017', '2019', '2021', '2023', '2025 (est)'], data: [320, 318, 322, 317, 319, 316] },
+                    vegetation: { typical: ['Soybean', 'Sunflower', 'Pampas Grass', 'Eucalyptus'], prediction: 'Ample rainfall suggests a high-yield season for both primary crops.' },
+                    soil: { type: 'Mollisols (Chernozem-like)', moisture: 'Optimal (70%)' },
+                    geoJson: { "type": "Polygon", "coordinates": [[ [-60, -36], [-57, -36], [-57, -33], [-60, -33], [-60, -36] ]]}
+                },
+                layers: { bloom: 'https://placehold.co/1000x800/ffdb58/ffdb58?text=+', temp: 'https://placehold.co/1000x800/ffa500/ffa500?text=+', ndvi: 'https://placehold.co/1000x800/adff2f/adff2f?text=+' }
+            },
+             "canada": {
+                lat: 49.2827, lon: -123.1207, zoom: 8, // British Columbia
+                insights: {
+                    name: "British Columbia, Canada", status: "Temperate Forest Undergrowth Bloom", statusColor: "text-indigo-400", species: "Pacific Rhododendron", confidence: "75% Confidence",
+                    forecast: "Sub-alpine meadows will begin blooming as snowpack recedes.",
+                    trendData: { labels: ['2015', '2017', '2019', '2021', '2023', '2025 (est)'], data: [170, 168, 171, 167, 169, 165] },
+                    vegetation: { typical: ['Douglas Fir', 'Western Red Cedar', 'Rhododendron', 'Salal'], prediction: 'Healthy forest canopy. Undergrowth bloom is dependent on light availability and spring rains.' },
+                    soil: { type: 'Podzols (Acidic Forest Soil)', moisture: 'High (80%)' },
+                    geoJson: { "type": "Polygon", "coordinates": [[ [-124, 49], [-122, 49], [-122, 50], [-124, 50], [-124, 49] ]]}
+                },
+                layers: { bloom: 'https://placehold.co/1000x800/da70d6/da70d6?text=+', temp: 'https://placehold.co/1000x800/87ceeb/87ceeb?text=+', ndvi: 'https://placehold.co/1000x800/2e8b57/2e8b57?text=+' }
+            },
+            "china": {
+                lat: 25.0422, lon: 102.7065, zoom: 9, // Yunnan
+                insights: {
+                    name: "Yunnan, China", status: "High-Biodiversity Bloom", statusColor: "text-rose-400", species: "Rhododendron & Camellia", confidence: "88% Confidence",
+                    forecast: "Varied elevations will lead to a prolonged, staggered bloom season.",
+                    trendData: { labels: ['2015', '2017', '2019', '2021', '2023', '2025 (est)'], data: [85, 83, 86, 82, 84, 80] },
+                    vegetation: { typical: ['Camellia', 'Rhododendron', 'Ginkgo', 'Tea Plants'], prediction: 'Monsoon timing will be critical for the main flowering season. Tea plantations show vigorous growth.' },
+                    soil: { type: 'Red Earth (Ferralsols)', moisture: 'Moderate (60%)' },
+                    geoJson: { "type": "Polygon", "coordinates": [[ [102, 24.5], [103.5, 24.5], [103.5, 25.5], [102, 25.5], [102, 24.5] ]]}
+                },
+                layers: { bloom: 'https://placehold.co/1000x800/ff7f50/ff7f50?text=+', temp: 'https://placehold.co/1000x800/ffcc66/ffcc66?text=+', ndvi: 'https://placehold.co/1000x800/556b2f/556b2f?text=+' }
+            },
+             "kenya": {
+                lat: -1.2921, lon: 36.8219, zoom: 8, // Rift Valley
+                insights: {
+                    name: "Rift Valley, Kenya", status: "Acacia Savannah Bloom", statusColor: "text-orange-400", species: "Acacia drepanolobium", confidence: "80% Confidence",
+                    forecast: "Bloom cycle is tightly linked to the two annual rainy seasons.",
+                    trendData: { labels: ['2015', '2017', '2019', '2021', '2023', '2025 (est)'], data: [110, 115, 112, 116, 113, 117] },
+                    vegetation: { typical: ['Acacia Tree', 'Themeda Grass', 'Wild Olive', 'Euphorbia'], prediction: 'Vegetation is responding well to recent rains. Overgrazing is a localized stress factor.' },
+                    soil: { type: 'Volcanic Loams', moisture: 'Low but sufficient (30%)' },
+                    geoJson: { "type": "Polygon", "coordinates": [[ [36, -2], [37.5, -2], [37.5, -0.5], [36, -0.5], [36, -2] ]]}
+                },
+                layers: { bloom: 'https://placehold.co/1000x800/fafa33/fafa33?text=+', temp: 'https://placehold.co/1000x800/ff7e00/ff7e00?text=+', ndvi: 'https://placehold.co/1000x800/cd853f/cd853f?text=+' }
+            },
+             "newzealand": {
+                lat: -43.5321, lon: 172.6362, zoom: 9, // Canterbury
+                insights: {
+                    name: "Canterbury, New Zealand", status: "Invasive & Native Bloom", statusColor: "text-cyan-400", species: "Russell Lupins & Tussock Grass", confidence: "76% Confidence",
+                    forecast: "Lupin bloom along riverbeds is at its peak. Native tussock flowering is more subtle.",
+                    trendData: { labels: ['2015', '2017', '2019', '2021', '2023', '2025 (est)'], data: [330, 328, 331, 327, 329, 325] },
+                    vegetation: { typical: ['Russell Lupin (invasive)', 'Tussock Grass', 'Beech Forest', 'Cabbage Tree'], prediction: 'The spread of invasive lupins is a significant ecological concern, easily tracked by its vibrant bloom.' },
+                    soil: { type: 'Alluvial Gravels & Loess', moisture: 'Moderate (50%)' },
+                    geoJson: { "type": "Polygon", "coordinates": [[ [172, -44], [173, -44], [173, -43], [172, -43], [172, -44] ]]}
+                },
+                layers: { bloom: 'https://placehold.co/1000x800/5b3f91/5b3f91?text=+', temp: 'https://placehold.co/1000x800/add8e6/add8e6?text=+', ndvi: 'https://placehold.co/1000x800/9acd32/9acd32?text=+' }
+            },
+             "russia": {
+                lat: 56.8389, lon: 60.6057, zoom: 7, // Siberia
+                insights: {
+                    name: "Siberia, Russia", status: "Short-Season Taiga Bloom", statusColor: "text-violet-400", species: "Fireweed (Chamaenerion)", confidence: "72% Confidence",
+                    forecast: "Brief but intense bloom expected as permafrost thaws at the surface.",
+                    trendData: { labels: ['2015', '2017', '2019', '2021', '2023', '2025 (est)'], data: [180, 178, 181, 177, 179, 175] },
+                    vegetation: { typical: ['Siberian Larch', 'Pine', 'Birch', 'Fireweed'], prediction: 'Vegetation must capitalize on the short summer. Trend shows a slightly earlier start to the growing season.' },
+                    soil: { type: 'Permafrost & Podzolic Soils', moisture: 'High at surface (78%)' },
+                    geoJson: { "type": "Polygon", "coordinates": [[ [58, 56], [62, 56], [62, 58], [58, 58], [58, 56] ]]}
+                },
+                layers: { bloom: 'https://placehold.co/1000x800/c71585/c71585?text=+', temp: 'https://placehold.co/1000x800/4682b4/4682b4?text=+', ndvi: 'https://placehold.co/1000x800/6b8e23/6b8e23?text=+' }
+            },
+             "thailand": {
+                lat: 18.7883, lon: 98.9853, zoom: 9, // Chiang Mai
+                insights: {
+                    name: "Chiang Mai, Thailand", status: "Tropical Dry Forest Bloom", statusColor: "text-amber-400", species: "Golden Shower Tree (Cassia fistula)", confidence: "85% Confidence",
+                    forecast: "Bloom coincides with the end of the dry season, just before the monsoon.",
+                    trendData: { labels: ['2015', '2017', '2019', '2021', '2023', '2025 (est)'], data: [125, 122, 126, 121, 123, 119] },
+                    vegetation: { typical: ['Teak', 'Bamboo', 'Golden Shower Tree', 'Rice Paddies'], prediction: 'Deciduous trees are blooming before new leaf growth. Rice planting will begin with the first rains.' },
+                    soil: { type: 'Acrisols & Sandy Loams', moisture: 'Low, pre-monsoon (25%)' },
+                    geoJson: { "type": "Polygon", "coordinates": [[ [98.5, 18.5], [99.5, 18.5], [99.5, 19.1], [98.5, 19.1], [98.5, 18.5] ]]}
+                },
+                layers: { bloom: 'https://placehold.co/1000x800/ffbf00/ffbf00?text=+', temp: 'https://placehold.co/1000x800/ff6347/ff6347?text=+', ndvi: 'https://placehold.co/1000x800/7cfc00/7cfc00?text=+' }
+            },
+             "madagascar": {
+                lat: -18.8792, lon: 47.5079, zoom: 8, // Central Highlands
+                insights: {
+                    name: "Madagascar", status: "Endemic Species Bloom", statusColor: "text-fuchsia-400", species: "Orchids & Baobab", confidence: "79% Confidence",
+                    forecast: "Unique flowering patterns are highly dependent on microclimates.",
+                    trendData: { labels: ['2015', '2017', '2019', '2021', '2023', '2025 (est)'], data: [290, 293, 291, 294, 292, 295] },
+                    vegetation: { typical: ['Baobab', 'Traveller\'s Palm', 'Orchids', 'Pachypodium'], prediction: 'Endemic vegetation faces threats from deforestation, but protected areas show healthy bloom cycles.' },
+                    soil: { type: 'Ferralitic (Red) Soils', moisture: 'Moderate (45%)' },
+                    geoJson: { "type": "Polygon", "coordinates": [[ [46, -20], [49, -20], [49, -18], [46, -18], [46, -20] ]]}
+                },
+                layers: { bloom: 'https://placehold.co/1000x800/ff00ff/ff00ff?text=+', temp: 'https://placehold.co/1000x800/ff8c00/ff8c00?text=+', ndvi: 'https://placehold.co/1000x800/4b0082/4b0082?text=+' }
+            }
+        };
+
+        // --- MAP INITIALIZATION ---
+        const map = L.map('map').setView([20.5937, 78.9629], 5); // Default to India view
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+	        attribution: 'Tiles &copy; Esri',
+            maxZoom: 19
+        }).addTo(map);
+
+        let bloomOverlay, tempOverlay, ndviOverlay, regionOutlineLayer;
+        const overlayOpacity = 0.6;
+
+        // --- CHART INITIALIZATION ---
+        const ctx = document.getElementById('trend-chart').getContext('2d');
+        let trendChart = new Chart(ctx, {
+            type: 'line',
+            data: { labels: [], datasets: [{ label: 'Peak Bloom (Day of Year)', data: [], borderColor: 'rgb(34, 211, 238)', backgroundColor: 'rgba(34, 211, 238, 0.2)', tension: 0.4, fill: true, }] },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                scales: {
+                    y: { beginAtZero: false, ticks: { color: '#9ca3af', font: { size: 10 } }, grid: { color: 'rgba(255, 255, 255, 0.1)' } },
+                    x: { ticks: { color: '#9ca3af', font: { size: 10 } }, grid: { color: 'rgba(255, 255, 255, 0.1)' } }
+                },
+                plugins: { legend: { display: false } }
+            }
+        });
+
+        // --- UI ELEMENT REFERENCES ---
+        const searchInput = document.getElementById('location-search');
+        const searchBtn = document.getElementById('search-btn');
+        const errorMsg = document.getElementById('error-msg');
+        const insightsContent = document.getElementById('insights-content');
+        const loadingSpinner = document.getElementById('loading-spinner');
+        
+        const statusText = document.getElementById('status-text');
+        const speciesText = document.getElementById('species-text');
+        const confidenceText = document.getElementById('confidence-text');
+        const forecastText = document.getElementById('forecast-text');
+        const vegetationList = document.getElementById('vegetation-list');
+        const growthPredictionText = document.getElementById('growth-prediction-text');
+        const soilTypeText = document.getElementById('soil-type-text');
+        const soilMoistureText = document.getElementById('soil-moisture-text');
+
+        const bloomToggle = document.getElementById('bloom-layer-toggle');
+        const tempToggle = document.getElementById('temp-layer-toggle');
+        const ndviToggle = document.getElementById('ndvi-layer-toggle');
+        
+        // Gemini elements
+        const geminiBtn = document.getElementById('gemini-summary-btn');
+        const geminiContainer = document.getElementById('gemini-summary-container');
+        const geminiLoading = document.getElementById('gemini-loading');
+        const geminiText = document.getElementById('gemini-summary-text');
+
+
+        // --- FUNCTIONS ---
+        function updateUIForLocation(locationKey) {
+            current_location_key = locationKey;
+            const data = locationData[locationKey];
+            if (!data) return;
+
+            insightsContent.style.opacity = 0;
+            loadingSpinner.classList.remove('hidden');
+            geminiContainer.classList.add('hidden'); // Hide summary on location change
+            geminiText.textContent = "";
+
+            setTimeout(() => {
+                map.flyTo([data.lat, data.lon], data.zoom, { animate: true, duration: 1.5 });
+                
+                statusText.textContent = data.insights.status;
+                statusText.className = `text-xl font-semibold ${data.insights.statusColor}`;
+                speciesText.textContent = data.insights.species;
+                confidenceText.textContent = data.insights.confidence;
+                forecastText.textContent = data.insights.forecast;
+                
+                vegetationList.innerHTML = '';
+                data.insights.vegetation.typical.forEach(plant => {
+                    const li = document.createElement('li');
+                    li.textContent = plant;
+                    vegetationList.appendChild(li);
+                });
+                growthPredictionText.textContent = data.insights.vegetation.prediction;
+
+                soilTypeText.textContent = data.insights.soil.type;
+                soilMoistureText.textContent = data.insights.soil.moisture;
+
+                trendChart.data.labels = data.insights.trendData.labels;
+                trendChart.data.datasets[0].data = data.insights.trendData.data;
+                trendChart.update();
+                
+                updateMapOverlays(data);
+
+                loadingSpinner.classList.add('hidden');
+                insightsContent.style.opacity = 1;
+
+            }, 1000);
+        }
+
+        function updateMapOverlays(data) {
+            if (bloomOverlay) map.removeLayer(bloomOverlay);
+            if (tempOverlay) map.removeLayer(tempOverlay);
+            if (ndviOverlay) map.removeLayer(ndviOverlay);
+            if (regionOutlineLayer) map.removeLayer(regionOutlineLayer);
+            
+            let bounds;
+
+            // Add new vibrant outline and get its bounds
+            if (data.insights.geoJson) {
+                regionOutlineLayer = L.geoJSON(data.insights.geoJson, {
+                    style: {
+                        className: 'highlight-outline'
+                    }
+                }).addTo(map);
+                // Use the bounds of the specific GeoJSON outline for the overlays
+                bounds = regionOutlineLayer.getBounds();
+            } else {
+                 // Fallback to a padded version of the view if no geoJson is available
+                bounds = map.getBounds().pad(0.5);
+            }
+
+            bloomOverlay = L.imageOverlay(data.layers.bloom, bounds, { opacity: overlayOpacity });
+            tempOverlay = L.imageOverlay(data.layers.temp, bounds, { opacity: overlayOpacity });
+            ndviOverlay = L.imageOverlay(data.layers.ndvi, bounds, { opacity: overlayOpacity });
+
+            toggleLayerVisibility(bloomOverlay, bloomToggle.checked);
+            toggleLayerVisibility(tempOverlay, tempToggle.checked);
+            toggleLayerVisibility(ndviOverlay, ndviToggle.checked);
+        }
+
+        function toggleLayerVisibility(layer, isVisible) {
+             if (!layer) return;
+             if (isVisible && !map.hasLayer(layer)) {
+                 map.addLayer(layer);
+             } else if (!isVisible && map.hasLayer(layer)) {
+                 map.removeLayer(layer);
+             }
+        }
+        
+        function handleSearch() {
+            const query = searchInput.value.toLowerCase().trim();
+            let foundKey = null;
+
+            const searchTerms = {
+                // India
+                kochi: ['kochi', 'kerala'], srinagar: ['srinagar', 'kashmir'], munnar: ['munnar'], valleyofflowers: ['valley of flowers', 'uttarakhand'], sundarbans: ['sundarbans', 'west bengal'], gangesplain: ['ganges', 'gangetic', 'lucknow'],
+                // International
+                tuscany: ['tuscany', 'italy'], andalusia: ['andalusia', 'spain'], provence: ['provence', 'france'], serengeti: ['serengeti', 'tanzania'], newengland: ['new england', 'vermont'], colombia: ['colombia', 'coffee'], iceland: ['iceland'], california: ['california'], netherlands: ['netherlands'], kyoto: ['kyoto', 'japan'], southafrica: ['south africa', 'cape town'], brazil: ['brazil', 'amazon'], australia: ['australia', 'perth'], egypt: ['egypt', 'nile'], argentina: ['argentina', 'pampas'], canada: ['canada', 'vancouver'], china: ['china', 'yunnan'], kenya: ['kenya', 'rift valley'], newzealand: ['new zealand', 'canterbury'], russia: ['russia', 'siberia'], thailand: ['thailand', 'chiang mai'], madagascar: ['madagascar']
+            };
+
+            for (const key in searchTerms) {
+                if (searchTerms[key].some(term => query.includes(term))) {
+                    foundKey = key;
+                    break;
+                }
+            }
+
+            if (foundKey) {
+                errorMsg.classList.add('hidden');
+                updateUIForLocation(foundKey);
+            } else {
+                errorMsg.classList.remove('hidden');
+            }
+        }
+
+        async function callGeminiAPI(prompt) {
+            // This is a mock function for demonstration.
+            // In a real application, you would make a fetch request to the Gemini API endpoint.
+            console.log("Calling Gemini API with prompt:", prompt);
+            
+            // Simulate network delay
+            await new Promise(resolve => setTimeout(resolve, 2000));
+            
+            const locationInsights = locationData[current_location_key].insights;
+
+            // Pre-written summaries to simulate the AI response
+            const mockResponses = {
+                kochi: "The post-monsoon period in Kochi is showcasing a healthy, intensifying bloom of its native tropical flora. High soil moisture from the rains is supporting robust growth, particularly for fruit-bearing trees like Mango and Jackfruit, suggesting a productive season ahead. The slight trend towards earlier blooms warrants long-term monitoring as a potential indicator of climate shifts.",
+                srinagar: "In Srinagar, the focus is shifting from the concluded apple harvest to the upcoming, valuable saffron bloom. The data confirms that apple trees received adequate chilling, which is a positive sign for next year's crop. Agricultural efforts are now concentrated on preparing the saffron fields for their late autumn flowering, a critical economic event for the region.",
+                provence: "Provence is at the peak of its iconic lavender season. The combination of dry, rocky limestone soil and intense sunlight has produced a bloom of exceptional quality, ideal for high-value essential oil production. The forecast indicates that the harvest is imminent, marking the culmination of a successful agricultural cycle for this signature regional crop.",
+                serengeti: "The Serengeti's grasslands are in a crucial post-rain flowering phase. This bloom is vital as it provides the primary food source for the vast herds of migrating herbivores. The ecosystem's health appears stable, with the migration patterns closely aligned with the availability of this fresh vegetation, showcasing a classic example of climate-fauna interdependence.",
+                default: "The current data indicates a stable ecosystem with a typical seasonal bloom. Soil moisture and vegetation indices are within normal parameters. The long-term trend suggests minor shifts in phenology, which should be monitored. Overall, the environmental health of the region appears robust."
+            };
+            
+            const summary = mockResponses[current_location_key] || mockResponses.default;
+            
+            return {
+                text: () => summary
+            };
+        }
+
+        async function handleGeminiSummary() {
+            geminiContainer.classList.remove('hidden');
+            geminiLoading.style.display = 'flex';
+            geminiText.textContent = "";
+
+            const data = locationData[current_location_key].insights;
+
+            const prompt = `
+                System Prompt: You are an expert ecologist and botanist. Your task is to synthesize the provided environmental data into a concise, insightful summary for a non-expert audience. Explain the connections between the different data points and highlight the overall ecological health and any potential concerns.
+
+                User Prompt:
+                Location: ${data.name}
+                Current Date: October 4, 2025
+
+                Data:
+                - Bloom Status: ${data.status}
+                - Probable Species: ${data.species}
+                - Forecast: ${data.forecast}
+                - Phenological Trend: The peak bloom is gradually occurring a few days earlier compared to a decade ago.
+                - Typical Vegetation: ${data.vegetation.typical.join(', ')}
+                - Growth Prediction: ${data.vegetation.prediction}
+                - Soil Type: ${data.soil.type}
+                - Soil Moisture: ${data.soil.moisture}
+
+                Based on this data, generate a one-paragraph ecological summary.
+            `;
+            
+            try {
+                const response = await callGeminiAPI(prompt);
+                const summaryText = await response.text();
+
+                geminiLoading.style.display = 'none';
+                geminiText.textContent = summaryText;
+
+            } catch (error) {
+                console.error("Error calling Gemini API:", error);
+                geminiLoading.style.display = 'none';
+                geminiText.textContent = "Could not generate summary at this time. Please try again later.";
+            }
+        }
+
+
+        // --- EVENT LISTENERS ---
+        searchBtn.addEventListener('click', handleSearch);
+        searchInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                handleSearch();
+            }
+        });
+
+        map.on('click', function(e) {
+            const lat = e.latlng.lat.toFixed(4);
+            const lng = e.latlng.lng.toFixed(4);
+
+            // Generate mock data for the clicked point
+            const mockNdvi = (Math.random() * 0.6 + 0.2).toFixed(2); // Random NDVI between 0.2 and 0.8
+            const mockTemp = (Math.random() * 15 + 15).toFixed(1); // Random Temp between 15 and 30 C
+            const mockMoisture = (Math.random() * 70 + 15).toFixed(0); // Random Moisture between 15 and 85 %
+
+            const popupContent = `
+                <div class="text-white">
+                    <h4 class="font-bold text-md mb-2 border-b border-gray-600 pb-1">Point Analysis</h4>
+                    <p class="text-sm"><strong>Lat:</strong> ${lat}, <strong>Lng:</strong> ${lng}</p>
+                    <p class="text-sm mt-1"><strong>Veg. Density (NDVI):</strong> ${mockNdvi}</p>
+                    <p class="text-sm mt-1"><strong>Surface Temp:</strong> ${mockTemp}°C</p>
+                    <p class="text-sm mt-1"><strong>Soil Moisture:</strong> ${mockMoisture}%</p>
+                </div>
+            `;
+
+            L.popup()
+                .setLatLng(e.latlng)
+                .setContent(popupContent)
+                .openOn(map);
+        });
+
+        bloomToggle.addEventListener('change', () => toggleLayerVisibility(bloomOverlay, bloomToggle.checked));
+        tempToggle.addEventListener('change', () => toggleLayerVisibility(tempOverlay, tempToggle.checked));
+        ndviToggle.addEventListener('change', () => toggleLayerVisibility(ndviOverlay, ndviToggle.checked));
+        geminiBtn.addEventListener('click', handleGeminiSummary);
+
+        // --- INITIAL LOAD ---
+        window.onload = () => {
+            const today = new Date();
+            const yyyy = today.getFullYear();
+            const mm = String(today.getMonth() + 1).padStart(2, '0');
+            const dd = String(today.getDate()).padStart(2, '0');
+            document.getElementById('date-input').value = `${yyyy}-${mm}-${dd}`;
+            
+            updateUIForLocation('kochi');
+        };
+    </script>
+</body>
+</html>
+
